@@ -1,0 +1,9 @@
+# ECWF Shared Module Requirements
+# Python 3.12
+
+# Validation
+pydantic==2.10.3
+pydantic-settings==2.7.0
+
+# Email validation
+email-validator==2.2.0

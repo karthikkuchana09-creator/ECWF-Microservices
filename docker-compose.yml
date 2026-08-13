@@ -1,12 +1,230 @@
 services:
-  identity-auth:
-    build: ./identity-auth-service
+  # ============================================================
+  # Auth Service (Combined Identity + Registration)
+  # ============================================================
+  auth-service:
+    build:
+      context: .
+      dockerfile: services/auth-service/Dockerfile
+    container_name: ecwf-auth-service
+    ports:
+      - "8001:8001"
+    environment:
+      - PYTHONPATH=/app:/app/service
+      - PROJECT_NAME=ECWF Auth Service
+      - VERSION=1.0.0
+      - API_V1_STR=/api/v1
+      - APP_ENV=${APP_ENV:-development}
+      - DATABASE_URL=mysql+pymysql://auth_user:auth_password@auth-db:3306/ecwf_auth_db
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-your-super-secret-jwt-key-change-in-production}
+      - JWT_ALGORITHM=HS256
+      - ACCESS_TOKEN_EXPIRE_MINUTES=30
+      - REFRESH_TOKEN_EXPIRE_DAYS=7
+      - COOKIE_SECRET_KEY=${COOKIE_SECRET_KEY:-}
+      - COOKIE_SECURE=${COOKIE_SECURE:-false}
+      - COOKIE_SAMESITE=${COOKIE_SAMESITE:-lax}
+      - COOKIE_DOMAIN=${COOKIE_DOMAIN:-}
+      - INTERNAL_API_KEY=${INTERNAL_API_KEY:-replace_with_secure_internal_api_key}
+      - TENANT_SERVICE_URL=http://tenant-service:8003
+      - NOTIFICATION_SERVICE_URL=http://notification-service:8004
+      - SERVICE_TIMEOUT=10.0
+      - OTP_LENGTH=6
+      - OTP_EXPIRE_MINUTES=5
+      - OTP_MAX_ATTEMPTS=5
+      - EMAIL_DELIVERY_MODE=${EMAIL_DELIVERY_MODE:-console}
+      - SMTP_HOST=${SMTP_HOST:-smtp.gmail.com}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SMTP_FROM_NAME=ECWF Platform
+      - SMTP_FROM_EMAIL=noreply@ecwf.com
+      - LOG_LEVEL=INFO
+      - CORS_ORIGINS=["http://localhost:3000","http://localhost:8080"]
+    volumes:
+      - ./services/auth-service:/app/service
+    networks:
+      - ecwf-network
+    depends_on:
+      auth-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 30s
+      timeout: 10s
+      start_period: 10s
+      retries: 3
+    restart: unless-stopped
 
-  registration:
-    build: ./registration-verification-service
+  # Auth Database
+  auth-db:
+    image: mysql:8.0
+    container_name: ecwf-auth-db
+    environment:
+      MYSQL_ROOT_PASSWORD: ${AUTH_DB_ROOT_PASSWORD:-auth_root_password}
+      MYSQL_DATABASE: ecwf_auth_db
+      MYSQL_USER: auth_user
+      MYSQL_PASSWORD: auth_password
+    ports:
+      - "3311:3306"
+    volumes:
+      - auth_db_data:/var/lib/mysql
+      - ./infrastructure/mysql/auth/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - ecwf-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+    restart: unless-stopped
 
-  organization:
-    build: ./organization-tenant-service
+  # ============================================================
+  # Tenant Service (Organization + Tenant Management)
+  # ============================================================
+  tenant-service:
+    build:
+      context: .
+      dockerfile: services/tenant-service/Dockerfile
+    container_name: ecwf-tenant-service
+    ports:
+      - "8003:8003"
+    environment:
+      - PYTHONPATH=/app:/app/service
+      - PROJECT_NAME=ECWF Tenant Service
+      - VERSION=1.0.0
+      - API_V1_STR=/api/v1
+      - DATABASE_URL=mysql+pymysql://tenant_user:tenant_password@tenant-db:3306/ecwf_tenant_db
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-your-super-secret-jwt-key-change-in-production}
+      - JWT_ALGORITHM=HS256
+      - ACCESS_TOKEN_EXPIRE_MINUTES=30
+      - INTERNAL_API_KEY=${INTERNAL_API_KEY:-replace_with_secure_internal_api_key}
+      - AUTH_SERVICE_URL=http://auth-service:8001
+      - SERVICE_TIMEOUT=10.0
+      - LOG_LEVEL=INFO
+      - CORS_ORIGINS=["http://localhost:3000"]
+    volumes:
+      - ./services/tenant-service:/app/service
+    networks:
+      - ecwf-network
+    depends_on:
+      tenant-db:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8003/health')"]
+      interval: 30s
+      timeout: 10s
+      start_period: 10s
+      retries: 3
+    restart: unless-stopped
 
-  notification:
-    build: ./notification-service
+  # Tenant Database
+  tenant-db:
+    image: mysql:8.0
+    container_name: ecwf-tenant-db
+    environment:
+      MYSQL_ROOT_PASSWORD: ${TENANT_DB_ROOT_PASSWORD:-tenant_root_password}
+      MYSQL_DATABASE: ecwf_tenant_db
+      MYSQL_USER: tenant_user
+      MYSQL_PASSWORD: tenant_password
+    ports:
+      - "3313:3306"
+    volumes:
+      - tenant_db_data:/var/lib/mysql
+      - ./infrastructure/mysql/tenant/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - ecwf-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+    restart: unless-stopped
+
+  # ============================================================
+  # Notification Service
+  # ============================================================
+  notification-service:
+    build:
+      context: .
+      dockerfile: services/notification-service/Dockerfile
+    container_name: ecwf-notification-service
+    ports:
+      - "8004:8004"
+    environment:
+      - PYTHONPATH=/app:/app/service
+      - PROJECT_NAME=ECWF Notification Service
+      - VERSION=1.0.0
+      - API_V1_STR=/api/v1
+      - DATABASE_URL=mysql+pymysql://notification_user:notification_password@notification-db:3306/ecwf_notification_db
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-your-super-secret-jwt-key-change-in-production}
+      - JWT_ALGORITHM=HS256
+      - INTERNAL_API_KEY=${INTERNAL_API_KEY:-replace_with_secure_internal_api_key}
+      - SMTP_HOST=${SMTP_HOST:-smtp.gmail.com}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SMTP_FROM_NAME=ECWF Platform
+      - SMTP_FROM_EMAIL=noreply@ecwf.com
+      - SMS_PROVIDER=${SMS_PROVIDER:-twilio}
+      - SMS_ACCOUNT_SID=${SMS_ACCOUNT_SID:-}
+      - SMS_AUTH_TOKEN=${SMS_AUTH_TOKEN:-}
+      - SMS_FROM_NUMBER=${SMS_FROM_NUMBER:-}
+      - QUEUE_ENABLED=true
+      - EMAIL_DELIVERY_MODE=${EMAIL_DELIVERY_MODE:-console}
+      - LOG_LEVEL=INFO
+      - CORS_ORIGINS=["http://localhost:3000"]
+    volumes:
+      - ./services/notification-service:/app/service
+    networks:
+      - ecwf-network
+    depends_on:
+      notification-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8004/health')"]
+      interval: 30s
+      timeout: 10s
+      start_period: 10s
+      retries: 3
+    restart: unless-stopped
+
+  # Notification Database
+  notification-db:
+    image: mysql:8.0
+    container_name: ecwf-notification-db
+    environment:
+      MYSQL_ROOT_PASSWORD: ${NOTIFICATION_DB_ROOT_PASSWORD:-notification_root_password}
+      MYSQL_DATABASE: ecwf_notification_db
+      MYSQL_USER: notification_user
+      MYSQL_PASSWORD: notification_password
+    ports:
+      - "3314:3306"
+    volumes:
+      - notification_db_data:/var/lib/mysql
+      - ./infrastructure/mysql/notification/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - ecwf-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+    restart: unless-stopped
+
+networks:
+  ecwf-network:
+    driver: bridge
+    name: ecwf-network
+
+volumes:
+  auth_db_data:
+    name: ecwf-auth-db-data
+  tenant_db_data:
+    name: ecwf-tenant-db-data
+  notification_db_data:
+    name: ecwf-notification-db-data
