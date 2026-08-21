@@ -1,1 +1,0 @@
-# SMS Template Schema
