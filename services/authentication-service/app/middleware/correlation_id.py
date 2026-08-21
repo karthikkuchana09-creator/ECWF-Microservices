@@ -1,0 +1,1 @@
+from shared.middleware.correlation_id import CorrelationIdMiddleware
