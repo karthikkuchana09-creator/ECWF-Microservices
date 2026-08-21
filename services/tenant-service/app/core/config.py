@@ -6,7 +6,7 @@ class Settings(BaseSettings):
     PROJECT_NAME: str = "ECWF Tenant Service"
     VERSION: str = "1.0.0"
     API_V1_STR: str = "/api/v1"
-    DATABASE_URL: str = "mysql+pymysql://tenant_user:tenant_password@tenant-db:3306/ecwf_tenant_db"
+    DATABASE_URL: str = "mysql+pymysql://tenant_user:tenant_password@mysql:3306/ecwf_tenant_db"
     DATABASE_ECHO: bool = False
     DATABASE_POOL_SIZE: int = 20
     DATABASE_MAX_OVERFLOW: int = 10

@@ -1,15 +1,4 @@
-from fastapi import Depends, HTTPException, status
-from fastapi.security import APIKeyHeader
 from app.core.config import settings
-from shared.constants.headers import INTERNAL_API_KEY_HEADER
+from shared.dependencies.internal_auth import create_internal_auth
 
-internal_api_key_header = APIKeyHeader(name=INTERNAL_API_KEY_HEADER, auto_error=False)
-
-
-def verify_internal_api_key(api_key: str = Depends(internal_api_key_header)) -> str:
-    if not api_key or api_key != settings.INTERNAL_API_KEY:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Invalid internal API key",
-        )
-    return api_key
+verify_internal_api_key = create_internal_auth(settings.INTERNAL_API_KEY)

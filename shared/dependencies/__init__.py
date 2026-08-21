@@ -1,0 +1,1 @@
+from shared.dependencies.internal_auth import create_internal_auth
